@@ -1,2 +1,5 @@
 # Local credential file
 /APIKEY.txt
+
+# Local assessment database and its temporary files
+/local_data/

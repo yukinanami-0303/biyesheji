@@ -6,6 +6,7 @@ import json
 import os
 from pathlib import Path
 import sys
+from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import patch
 from urllib.error import HTTPError
@@ -19,6 +20,7 @@ from backend.model_feedback.zhipu_client import (
     ModelRequestError,
     request_grade,
 )
+from backend.storage.sqlite_store import get_assessment
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -107,10 +109,14 @@ class ZhipuClientTests(unittest.TestCase):
 
 
 class OnlineAssessmentTests(unittest.TestCase):
-    def run_assessment(self, submission: Path, *, api_key: str = FAKE_KEY, model: str | None = None):
+    def run_assessment(
+        self, submission: Path, *, api_key: str = FAKE_KEY, model: str | None = None, database: Path | None = None,
+    ):
         args = ["assess_submission.py", "--problem", str(COUNTER / "problem.json"), str(submission), "--call-model"]
         if model is not None:
             args.extend(["--model", model])
+        if database is not None:
+            args.extend(["--database", str(database)])
         stdout, stderr = StringIO(), StringIO()
         with (
             patch.object(sys, "argv", args),
@@ -136,14 +142,18 @@ class OnlineAssessmentTests(unittest.TestCase):
         next(item for item in items if item["case_id"] == "async_reset")["location"] = {
             "line_start": line, "line_end": line, "suggestion": "在触发条件中加入复位上升沿。"
         }
+        directory = self.enterContext(TemporaryDirectory())
+        database = Path(directory) / "assessments.sqlite3"
         with patch(HTTP_CALL, return_value=_http_reply(json.dumps({"items": items}))) as open_url:
-            code, output, errors = self.run_assessment(source_file)
+            code, output, errors = self.run_assessment(source_file, database=database)
         self.assertEqual(code, 0, errors)
         open_url.assert_called_once()
         prompt = json.loads(open_url.call_args.args[0].data)["messages"][0]["content"]
         self.assertIn('"case_id": "async_reset"', prompt)
         self.assertIn('"time_ns": 18', prompt)
         data = json.loads(output)
+        saved = get_assessment(database, data.pop("submission_id"))
+        self.assertEqual(saved["assessment"], data)
         self.assertEqual(data["score"], 70)
         self.assertEqual(data["model_feedback"]["model"], MODEL)
         self.assertEqual(data["model_feedback"]["status"], "validated")
@@ -170,11 +180,15 @@ class OnlineAssessmentTests(unittest.TestCase):
     def test_api_limit_retains_local_grade_without_retry(self):
         body = BytesIO(b'{"error":{"code":"1305"}}')
         error = HTTPError(CHAT_COMPLETIONS_URL, 429, "rate limited", {}, body)
+        directory = self.enterContext(TemporaryDirectory())
+        database = Path(directory) / "assessments.sqlite3"
         with patch(HTTP_CALL, side_effect=error) as open_url:
-            code, output, errors = self.run_assessment(COUNTER / "sync_reset.v")
+            code, output, errors = self.run_assessment(COUNTER / "sync_reset.v", database=database)
         self.assertEqual(code, 0, errors)
         open_url.assert_called_once()
         data = json.loads(output)
+        saved = get_assessment(database, data.pop("submission_id"))
+        self.assertEqual(saved["assessment"], data)
         self.assertEqual(data["score"], 70)
         self.assertEqual(data["model_feedback"]["status"], "service_error")
         self.assertIn("HTTP 429，业务码 1305", data["model_feedback"]["diagnostics"])
