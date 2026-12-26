@@ -1,0 +1,21 @@
+{
+  "id": "mux2",
+  "version": 1,
+  "module_name": "mux2",
+  "title": "一位二选一选择器",
+  "requirements": "实现模块 mux2，输入 a、b、sel，输出 y，所有端口均为 1 位。\n当 sel 为 0 时，y 等于 a。当 sel 为 1 时，y 等于 b。",
+  "examples": [
+    {"stimulus": "a=0，b=1，sel=0。", "expected": "y=0。"},
+    {"stimulus": "a=0，b=1，sel=1。", "expected": "y=1。"}
+  ],
+  "testbench": "mux2_tb.v",
+  "testbench_top": "mux2_tb",
+  "rubric": [
+    {"case_id": "select_a_high", "description": "选择 a，且 a 为 1、b 为 0。", "points": 20},
+    {"case_id": "select_a_low", "description": "选择 a，且 a 为 0、b 为 1。", "points": 20},
+    {"case_id": "select_b_high", "description": "选择 b，且 a 为 0、b 为 1。", "points": 25},
+    {"case_id": "select_b_low", "description": "选择 b，且 a 为 1、b 为 0。", "points": 25},
+    {"case_id": "equal_low", "description": "两个输入均为 0。", "points": 5},
+    {"case_id": "equal_high", "description": "两个输入均为 1。", "points": 5}
+  ]
+}

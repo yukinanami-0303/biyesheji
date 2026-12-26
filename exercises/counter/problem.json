@@ -1,0 +1,26 @@
+{
+  "id": "counter",
+  "module_name": "counter",
+  "version": 1,
+  "title": "4 位异步复位计数器",
+  "requirements": "实现模块 counter，输入 clk 和 rst，输出 4 位 count。\nrst 为高电平时异步清零，复位有效期间计数值保持为 0。\nrst 为低电平时，每个 clk 上升沿加 1，从 15 加 1 后回到 0。",
+  "examples": [
+    {
+      "stimulus": "计数值为 3，复位无效，时钟出现一个上升沿。",
+      "expected": "计数值变为 4。"
+    },
+    {
+      "stimulus": "计数值为 15，复位无效，时钟出现一个上升沿。",
+      "expected": "计数值回到 0。"
+    }
+  ],
+  "testbench": "counter_tb.v",
+  "testbench_top": "counter_tb",
+  "rubric": [
+    {"case_id": "initial_reset", "description": "初次复位后计数值为 0。", "points": 15},
+    {"case_id": "increment", "description": "解除复位后时钟上升沿使计数值加 1。", "points": 15},
+    {"case_id": "async_reset", "description": "在相邻两个时钟上升沿之间复位，并在下一上升沿之前清零。", "points": 30},
+    {"case_id": "count_to_max", "description": "连续计数能够到达最大值 15。", "points": 20},
+    {"case_id": "wraparound", "description": "达到最大值后下一个时钟上升沿将计数值回到 0。", "points": 20}
+  ]
+}

@@ -8,6 +8,5 @@ module counter (
             count <= 4'd0;
         else if (count != 4'd15)
             count <= count + 4'd1;
-        // 教学反例：计数到 15 后保持原值，漏掉了回零。
     end
 endmodule

@@ -1,12 +1,14 @@
 """使用自编 Verilog 样例验证计数器评测流程。"""
 
+from dataclasses import replace
 from pathlib import Path
 from subprocess import TimeoutExpired
 from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import patch
 
-from grade_counter import grade_counter
+from backend.problems.config import load_problem_config
+from backend.simulation.grade_counter import COUNTER_CONFIG_PATH, grade_counter
 
 
 SAMPLES = Path(__file__).resolve().parents[1] / "exercises" / "counter"
@@ -52,6 +54,28 @@ class GradeCounterTests(unittest.TestCase):
             failures=[("wraparound", 186, "0000", "1111")],
         )
 
+    def test_uses_the_configured_points_for_grading(self):
+        problem = load_problem_config(COUNTER_CONFIG_PATH)
+        rubric = tuple(
+            replace(item, points=25) if item.case_id == "increment" else item
+            for item in problem.rubric
+        )
+        report = grade_counter(SAMPLES / "sync_reset.v", problem=replace(problem, rubric=rubric))
+        self.assertEqual(report.status, "functional_failure", report.diagnostics)
+        self.assertEqual((report.score, report.max_score), (80, 110))
+        increment = next(case for case in report.tests if case.case_id == "increment")
+        self.assertEqual((increment.points, increment.max_points), (25, 25))
+
+    def test_rubric_and_testbench_mismatch_does_not_assign_score(self):
+        problem = load_problem_config(COUNTER_CONFIG_PATH)
+        report = grade_counter(
+            SAMPLES / "correct.v", problem=replace(problem, rubric=problem.rubric[:-1])
+        )
+        self.assertEqual(report.status, "service_error", report.diagnostics)
+        self.assertEqual(report.stage, "parse_results")
+        self.assertIn("wraparound", report.diagnostics)
+        self.assertIsNone(report.score)
+
     def test_syntax_error_reports_compile_error_without_score(self):
         with TemporaryDirectory(prefix="counter-syntax-test-") as directory:
             source = Path(directory) / "invalid.v"
@@ -67,7 +91,7 @@ class GradeCounterTests(unittest.TestCase):
 
     def test_compiler_timeout_reports_service_error_without_score(self):
         timeout = TimeoutExpired("iverilog.exe", 15)
-        with patch("grade_counter.run_icarus", side_effect=timeout):
+        with patch("backend.simulation.grader.run_icarus", side_effect=timeout):
             report = grade_counter(SAMPLES / "correct.v")
 
         self.assertEqual(report.status, "service_error")
